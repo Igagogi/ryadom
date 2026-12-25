@@ -45,6 +45,38 @@ async def test_groq_api_errors_are_converted(error):
 
 
 @pytest.mark.anyio
+async def test_finish_reason_length_raises_provider_error():
+    provider, client = make_provider()
+    client.chat.completions.create.return_value = SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                finish_reason="length",
+                message=SimpleNamespace(content='{"result": "partial"}'),
+            )
+        ]
+    )
+
+    with pytest.raises(LLMProviderError):
+        await provider.generate("system", "user", ExampleResponse)
+
+
+@pytest.mark.anyio
+async def test_unexpected_finish_reason_raises_provider_error():
+    provider, client = make_provider()
+    client.chat.completions.create.return_value = SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                finish_reason="content_filter",
+                message=SimpleNamespace(content='{"result": "partial"}'),
+            )
+        ]
+    )
+
+    with pytest.raises(LLMProviderError):
+        await provider.generate("system", "user", ExampleResponse)
+
+
+@pytest.mark.anyio
 async def test_empty_choices_raise_provider_error():
     provider, client = make_provider()
     client.chat.completions.create.return_value = SimpleNamespace(choices=[])
@@ -71,6 +103,7 @@ async def test_success_returns_content_and_uses_configured_model():
     client.chat.completions.create.return_value = SimpleNamespace(
         choices=[
             SimpleNamespace(
+                finish_reason="stop",
                 message=SimpleNamespace(content='{"result": "ok"}')
             )
         ]

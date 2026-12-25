@@ -46,7 +46,14 @@ class GroqProvider(LLMProvider):
         if not response.choices:
             raise LLMProviderError("Groq returned no choices")
 
-        content = response.choices[0].message.content
+        choice = response.choices[0]
+        finish_reason = getattr(choice, "finish_reason", None)
+        if finish_reason != "stop":
+            raise LLMProviderError(
+                f"Groq generation ended with finish_reason={finish_reason}"
+            )
+
+        content = choice.message.content
         if not content or not content.strip():
             raise LLMProviderError("Groq returned empty content")
 
