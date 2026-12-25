@@ -1,4 +1,11 @@
+from unittest.mock import Mock
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
+
 from app.db.models import Scenario, User
+from app.service import auth as auth_service
 
 
 def test_register_user(client, db):
@@ -237,3 +244,52 @@ def test_recommendations_endpoint_with_scenario(client, db):
     assert data["phrase"] == (
         "Я вижу, что ты очень расстроился. Ты хотел это получить. Я рядом."
     )
+
+
+def test_register_integrity_error_for_existing_email_returns_400(monkeypatch):
+    email = "duplicate-race@example.com"
+    existing_user = User(
+        name="Первый пользователь",
+        age=30,
+        email=email,
+        password_hash="hashed-password",
+    )
+    integrity_error = IntegrityError("INSERT", {}, Exception("unique violation"))
+    db = Mock()
+    db.commit.side_effect = integrity_error
+
+    monkeypatch.setattr(
+        auth_service.users,
+        "get_user_by_email",
+        Mock(side_effect=[None, existing_user]),
+    )
+    monkeypatch.setattr(auth_service.users, "create_user", Mock())
+    monkeypatch.setattr(auth_service.security, "hash_password", Mock(return_value="hash"))
+
+    with pytest.raises(HTTPException) as exc_info:
+        auth_service.register_user(db, "Новый пользователь", 30, email, "password")
+
+    db.rollback.assert_called_once_with()
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.detail == "Пользователь с таким email уже существует"
+
+
+def test_register_integrity_error_for_other_constraint_is_reraised(monkeypatch):
+    email = "other-error@example.com"
+    integrity_error = IntegrityError("INSERT", {}, Exception("other constraint"))
+    db = Mock()
+    db.commit.side_effect = integrity_error
+
+    monkeypatch.setattr(
+        auth_service.users,
+        "get_user_by_email",
+        Mock(return_value=None),
+    )
+    monkeypatch.setattr(auth_service.users, "create_user", Mock())
+    monkeypatch.setattr(auth_service.security, "hash_password", Mock(return_value="hash"))
+
+    with pytest.raises(IntegrityError) as exc_info:
+        auth_service.register_user(db, "Новый пользователь", 30, email, "password")
+
+    db.rollback.assert_called_once_with()
+    assert exc_info.value is integrity_error

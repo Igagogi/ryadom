@@ -1,0 +1,7 @@
+-r requirements.txt
+
+# Development / testing
+pytest==9.1.1
+pytest-asyncio
+black==26.5.1
+httpx2==2.12.0

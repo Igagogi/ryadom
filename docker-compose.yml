@@ -1,11 +1,15 @@
 services:
   api:
     build: .
+    cpus: 0.5
+    mem_limit: 384m
     ports:
       - "127.0.0.1:8000:8000"
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      HTTPS_PROXY: socks5://xray:10808
       GROQ_API_KEY: ${GROQ_API_KEY}
+      GROQ_MODEL: ${GROQ_MODEL:-qwen/qwen3.8-27b}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       YANDEX_API_KEY: ${YANDEX_API_KEY}
       YANDEX_FOLDER_ID: ${YANDEX_FOLDER_ID}
@@ -16,9 +20,14 @@ services:
       db:
         condition: service_healthy
     restart: unless-stopped
+    networks:
+      - default
+      - llm-proxy
 
   db:
     image: postgres:17
+    cpus: 0.5
+    mem_limit: 512m
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -34,3 +43,9 @@ services:
 
 volumes:
   postgres_data:
+
+networks:
+  default: {}
+  llm-proxy:
+    external: true
+    name: ai-business-desk-prod_llm-proxy-network

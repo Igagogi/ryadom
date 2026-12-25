@@ -1,4 +1,5 @@
 from fastapi import HTTPException
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import security
@@ -17,7 +18,19 @@ def register_user(db: Session, name: str, age: int, email: str, password: str) -
 
     new_user = users.create_user(db, name, age, email, hashed_password)
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+
+        if users.get_user_by_email(db, email) is not None:
+            raise HTTPException(
+                400,
+                "Пользователь с таким email уже существует",
+            ) from exc
+
+        raise
+
     db.refresh(new_user)
 
     return new_user

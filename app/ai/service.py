@@ -3,7 +3,7 @@ import logging
 
 from pydantic import BaseModel, ValidationError
 
-from app.ai.base import LLMProvider
+from app.ai.base import LLMProvider, LLMProviderError
 
 logger = logging.getLogger(__name__)
 
@@ -31,20 +31,24 @@ class AIService:
                 response_model,
             )
 
-            logger.warning(
-                "AI raw response: %r",
-                raw_response,
-            )
-
             data = json.loads(raw_response)
 
             return response_model.model_validate(data)
 
         except (json.JSONDecodeError, ValidationError) as exc:
-            logger.exception(
-                "AI вернул некорректный ответ"
+            logger.warning(
+                "AI returned invalid structured output (%s)",
+                type(exc).__name__,
             )
 
             raise AIServiceError(
                 "AI вернул некорректный ответ"
             ) from exc
+        except LLMProviderError as exc:
+            logger.warning(
+                "AI provider request failed (%s, status=%s, request_id=%s)",
+                str(exc),
+                exc.status_code,
+                exc.request_id,
+            )
+            raise AIServiceError("AI-провайдер временно недоступен") from exc

@@ -41,6 +41,7 @@ def create_provider() -> LLMProvider:
 
     if provider_name == "groq":
         api_key = os.getenv("GROQ_API_KEY")
+        model = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
 
         if not api_key:
             raise ValueError(
@@ -49,6 +50,7 @@ def create_provider() -> LLMProvider:
 
         return GroqProvider(
             api_key=api_key,
+            model=model,
         )
 
 
