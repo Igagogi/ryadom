@@ -1,4 +1,10 @@
-export const API_BASE_URL = window.RYADOM_API_URL || "https://api.ryadomai.online";
+const DEFAULT_API_BASE_URL = ["localhost", "127.0.0.1"].includes(
+  window.location.hostname
+)
+  ? "http://127.0.0.1:8000"
+  : "https://api.ryadomai.online";
+
+export const API_BASE_URL = window.RYADOM_API_URL || DEFAULT_API_BASE_URL;
 export const API_TIMEOUT_MS = 45000;
 
 export class ApiError extends Error {
@@ -17,7 +23,12 @@ export function clearToken() {
   localStorage.removeItem("access_token");
 }
 
-export async function request(path, { method = "GET", body, auth = false } = {}) {
+export async function request(
+  path,
+  { method = "GET", body, auth = false, signal: externalSignal } = {}
+) {
+  const requestStartedAt = performance.now();
+  let responseStatus = null;
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
@@ -25,6 +36,12 @@ export async function request(path, { method = "GET", body, auth = false } = {})
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const controller = new AbortController();
+  const abortFromExternalSignal = () => controller.abort();
+  if (externalSignal?.aborted) {
+    controller.abort();
+  } else {
+    externalSignal?.addEventListener("abort", abortFromExternalSignal, { once: true });
+  }
   const timeoutId = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
 
   try {
@@ -34,6 +51,7 @@ export async function request(path, { method = "GET", body, auth = false } = {})
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
+    responseStatus = response.status;
 
     const data = await response.json().catch(() => ({}));
 
@@ -53,6 +71,7 @@ export async function request(path, { method = "GET", body, auth = false } = {})
     if (error instanceof ApiError) throw error;
 
     if (error.name === "AbortError") {
+      if (externalSignal?.aborted) throw error;
       throw new ApiError(
         408,
         "Сервер отвечает слишком долго. Попробуйте ещё раз."
@@ -65,6 +84,11 @@ export async function request(path, { method = "GET", body, auth = false } = {})
     );
   } finally {
     clearTimeout(timeoutId);
+    externalSignal?.removeEventListener("abort", abortFromExternalSignal);
+    console.info("[Ryadom API] request completed", {
+      durationMs: Math.round((performance.now() - requestStartedAt) * 10) / 10,
+      status: responseStatus,
+    });
   }
 }
 

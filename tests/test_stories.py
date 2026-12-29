@@ -1,8 +1,11 @@
 from unittest.mock import AsyncMock
 
+import pytest
+from pydantic import ValidationError
+
 from app.ai.service import AIService
 from app.core.ai import get_ai_service
-from app.schemas.story import StoryAIResponse
+from app.schemas.story import StoryAIResponse, StoryRequest
 
 
 def test_stories_endpoint(client):
@@ -42,3 +45,28 @@ def test_stories_endpoint(client):
     assert data["story"] == "Жил-был маленький герой..."
 
     mock_ai_service.generate.assert_awaited_once()
+
+
+@pytest.mark.parametrize("age", range(2, 7))
+def test_story_request_accepts_child_age_range(age):
+    request = StoryRequest(
+        age=age,
+        name="Миша",
+        mood="funny",
+        character="зайчик",
+        duration="short",
+    )
+
+    assert request.age == age
+
+
+@pytest.mark.parametrize("age", [1, 7])
+def test_story_request_rejects_child_age_outside_range(age):
+    with pytest.raises(ValidationError):
+        StoryRequest(
+            age=age,
+            name="Миша",
+            mood="funny",
+            character="зайчик",
+            duration="short",
+        )

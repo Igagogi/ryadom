@@ -3,11 +3,47 @@ import { request, getToken, clearToken, friendlyError } from "./api.js";
 const app = document.querySelector("#app");
 
 const state = {
-  age: Number(localStorage.getItem("child_age")) || 4,
+  age: Math.min(6, Math.max(2, Number(localStorage.getItem("child_age")) || 4)),
   user: null,
   recommendation: null,
   activity: null,
   story: null,
+};
+
+let activeAiLoading = null;
+let activeAiRequest = null;
+
+const AI_LOADING_SCENARIOS = {
+  recommendation: {
+    title: "Подбираем спокойный план",
+    messages: [
+      "Собираем конкретные шаги для вашей ситуации…",
+      "Подбираем слова, которые можно сказать ребёнку…",
+      "Проверяем, чтобы совет был бережным и выполнимым…",
+      "Убираем лишнее и завершаем рекомендацию…",
+    ],
+    visual: '<span class="loading-sparkle sparkle-one">✦</span><span class="loading-sparkle sparkle-two">✧</span><span class="loading-sparkle sparkle-three">✦</span><span class="loading-sparkle sparkle-four">✧</span><span class="loading-glow"></span>',
+  },
+  activity: {
+    title: "Готовим идею для игры",
+    messages: [
+      "Подбираем игру под ваш возраст и время…",
+      "Придумываем интересный ход из доступных материалов…",
+      "Собираем шаги, которые удобно выполнить вместе…",
+      "Проверяем, чтобы игра подходила выбранному месту…",
+    ],
+    visual: '<span class="loading-play-piece play-piece-one"></span><span class="loading-play-piece play-piece-two"></span><span class="loading-play-piece play-piece-three"></span><span class="loading-play-ball"></span>',
+  },
+  story: {
+    title: "Сочиняем вашу сказку",
+    messages: [
+      "Выбираем начало для этого маленького приключения…",
+      "Вплетаем в историю героя и выбранное настроение…",
+      "Продумываем, как герой справится с задачей…",
+      "Готовим добрый и завершённый финал…",
+    ],
+    visual: '<span class="loading-moon"></span><span class="loading-story-star story-star-one">✦</span><span class="loading-story-star story-star-two">✧</span><span class="loading-story-star story-star-three">✦</span>',
+  },
 };
 
 const svg = (path, extra = "") =>
@@ -118,7 +154,19 @@ function esc(value = "") {
 }
 
 function route(name) {
-  location.hash = `#/${name}`;
+  const nextRoute = `#/${name}`;
+  if (activeAiRequest && activeAiRequest.route !== nextRoute) {
+    cancelActiveAiRequest();
+  }
+  location.hash = nextRoute;
+}
+
+function cancelActiveAiRequest() {
+  if (!activeAiRequest) return;
+  const request = activeAiRequest;
+  activeAiRequest = null;
+  request.controller.abort();
+  stopActiveAiLoading();
 }
 
 function page(content, { nav = true } = {}) {
@@ -145,7 +193,7 @@ function back(to = "home") {
 }
 
 function agePicker() {
-  return `<label class="age-select">${icons.child}<span>${state.age} ${years(state.age)}</span><select id="age" aria-label="Возраст ребёнка">${Array.from({ length: 16 }, (_, i) => `<option ${i + 1 === state.age ? "selected" : ""}>${i + 1}</option>`).join("")}</select>${icons.chevron}</label>`;
+  return `<label class="age-select">${icons.child}<span>${state.age} ${years(state.age)}</span><select id="age" aria-label="Возраст ребёнка">${Array.from({ length: 5 }, (_, i) => i + 2).map((age) => `<option ${age === state.age ? "selected" : ""}>${age}</option>`).join("")}</select>${icons.chevron}</label>`;
 }
 
 function years(n) {
@@ -428,7 +476,13 @@ function empty(title, text, iconName) {
 }
 
 function render() {
-  const name = (location.hash || "#/home").slice(2).replaceAll("/", "-");
+  const currentRoute = location.hash || "#/home";
+  if (activeAiRequest && activeAiRequest.route !== currentRoute) {
+    cancelActiveAiRequest();
+  } else if (!activeAiRequest) {
+    stopActiveAiLoading();
+  }
+  const name = currentRoute.slice(2).replaceAll("/", "-");
   const views = {
     home,
     recommendation: recommendationForm,
@@ -446,6 +500,53 @@ function render() {
     saved: () => empty("Сохранение появится позже", "Серверного API для сохранённых материалов пока нет — поэтому мы ничего не выдаём за сохранённое.", "saved"),
   };
   (views[name] || home)();
+}
+
+function stopAiLoading(loader) {
+  if (!loader) return;
+  clearInterval(loader.intervalId);
+  loader.overlay.remove();
+
+  if (activeAiLoading === loader) {
+    activeAiLoading = null;
+    app.setAttribute("aria-busy", "false");
+  }
+}
+
+function stopActiveAiLoading() {
+  stopAiLoading(activeAiLoading);
+}
+
+function showAiLoading(scenario) {
+  stopActiveAiLoading();
+
+  const config = AI_LOADING_SCENARIOS[scenario];
+  const overlay = document.createElement("div");
+  overlay.className = `ai-loading-overlay ai-loading-${scenario}`;
+  overlay.setAttribute("role", "status");
+  overlay.setAttribute("aria-live", "polite");
+  overlay.innerHTML = `
+    <section class="ai-loading-card">
+      <div class="ai-loading-visual" aria-hidden="true">${config.visual}</div>
+      <h2>${config.title}</h2>
+      <p class="ai-loading-message">${config.messages[0]}</p>
+      <span class="ai-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    </section>`;
+  document.body.appendChild(overlay);
+  app.setAttribute("aria-busy", "true");
+
+  const message = overlay.querySelector(".ai-loading-message");
+  let messageIndex = 0;
+  const loader = {
+    overlay,
+    intervalId: setInterval(() => {
+      messageIndex = (messageIndex + 1) % config.messages.length;
+      message.textContent = config.messages[messageIndex];
+    }, 3500),
+  };
+  activeAiLoading = loader;
+
+  return () => stopAiLoading(loader);
 }
 
 function selected(group) {
@@ -535,7 +636,9 @@ function bindCommon() {
   );
 
   document.querySelector("#age")?.addEventListener("change", (e) => {
-    state.age = Number(e.target.value);
+    const age = Number(e.target.value);
+    if (!Number.isInteger(age) || age < 2 || age > 6) return;
+    state.age = age;
     localStorage.setItem("child_age", state.age);
     render();
   });
@@ -612,10 +715,15 @@ function bindCommon() {
     if (!validateChoice(form, place, "Выберите место.")) return;
 
     loading(button, "Подбираем решение…");
+    const controller = new AbortController();
+    const aiRequest = { controller, route: location.hash };
+    activeAiRequest = aiRequest;
+    const stopLoading = showAiLoading("recommendation");
 
     try {
-      state.recommendation = await request("/recommendations", {
+      const result = await request("/recommendations", {
         method: "POST",
+        signal: controller.signal,
         body: {
           age: state.age,
           category,
@@ -624,11 +732,23 @@ function bindCommon() {
         },
       });
 
+      if (
+        controller.signal.aborted ||
+        activeAiRequest !== aiRequest ||
+        location.hash !== aiRequest.route
+      ) return;
+
+      state.recommendation = result;
+      activeAiRequest = null;
       route("recommendation/result");
     } catch (err) {
+      if (err.name === "AbortError") return;
       restore(button);
       if (err.status === 429) showRateLimit(form);
       else showFormError(form, friendlyError(err));
+    } finally {
+      if (activeAiRequest === aiRequest) activeAiRequest = null;
+      stopLoading();
     }
   });
 
@@ -644,10 +764,15 @@ function bindCommon() {
     if (!validateChoice(form, place, "Выберите место для занятия.")) return;
 
     loading(button, "Придумываем занятие…");
+    const controller = new AbortController();
+    const aiRequest = { controller, route: location.hash };
+    activeAiRequest = aiRequest;
+    const stopLoading = showAiLoading("activity");
 
     try {
-      state.activity = await request("/activities", {
+      const result = await request("/activities", {
         method: "POST",
+        signal: controller.signal,
         body: {
           age: state.age,
           time: Number(time),
@@ -655,11 +780,23 @@ function bindCommon() {
           available_items: [...document.querySelectorAll('.chip.selected[data-choice="item"]')].map((x) => x.dataset.value),
         },
       });
+      if (
+        controller.signal.aborted ||
+        activeAiRequest !== aiRequest ||
+        location.hash !== aiRequest.route
+      ) return;
+
+      state.activity = result;
+      activeAiRequest = null;
       route("activity/result");
     } catch (err) {
+      if (err.name === "AbortError") return;
       restore(button);
       if (err.status === 429) showRateLimit(form);
       else showFormError(form, friendlyError(err));
+    } finally {
+      if (activeAiRequest === aiRequest) activeAiRequest = null;
+      stopLoading();
     }
   });
 
@@ -675,11 +812,16 @@ function bindCommon() {
     if (!validateChoice(form, duration, "Выберите продолжительность.")) return;
 
     loading(button, "Пишем сказку…");
+    const controller = new AbortController();
+    const aiRequest = { controller, route: location.hash };
+    activeAiRequest = aiRequest;
+    const stopLoading = showAiLoading("story");
 
     try {
       const data = new FormData(form);
-      state.story = await request("/stories", {
+      const result = await request("/stories", {
         method: "POST",
+        signal: controller.signal,
         body: {
           age: state.age,
           name: data.get("name") || null,
@@ -688,11 +830,23 @@ function bindCommon() {
           duration,
         },
       });
+      if (
+        controller.signal.aborted ||
+        activeAiRequest !== aiRequest ||
+        location.hash !== aiRequest.route
+      ) return;
+
+      state.story = result;
+      activeAiRequest = null;
       route("story/result");
     } catch (err) {
+      if (err.name === "AbortError") return;
       restore(button);
       if (err.status === 429) showRateLimit(form);
       else showFormError(form, friendlyError(err));
+    } finally {
+      if (activeAiRequest === aiRequest) activeAiRequest = null;
+      stopLoading();
     }
   });
 

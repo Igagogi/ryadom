@@ -1,12 +1,14 @@
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from app.ai.service import AIService, AIServiceError
 from app.core.ai import get_ai_service
 from app.db.models import Scenario
 from app.main import app
-from app.schemas.recommendations import RecommendationAIResponse
+from app.schemas.recommendations import RecommendationAIResponse, RecommendationRequest
 from app.utils.rate_limit import request_counts
 
 
@@ -117,23 +119,55 @@ def test_recommendations_endpoint_age_out_of_range():
 
     response = client.post(
         "/recommendations",
-        json={"age": 0, "situation": "не хочет спать"},
+        json={
+            "age": 0,
+            "category": "refusal",
+            "subcategory": "sleep",
+            "place": "home",
+        },
     )
 
     assert response.status_code == 422
 
     response = client.post(
         "/recommendations",
-        json={"age": 17, "situation": "не хочет спать"},
+        json={
+            "age": 1,
+            "category": "refusal",
+            "subcategory": "sleep",
+            "place": "home",
+        },
+    )
+
+    assert response.status_code == 422
+
+    response = client.post(
+        "/recommendations",
+        json={
+            "age": 7,
+            "category": "refusal",
+            "subcategory": "sleep",
+            "place": "home",
+        },
+    )
+
+    assert response.status_code == 422
+
+    response = client.post(
+        "/recommendations",
+        json={
+            "age": 17,
+            "category": "refusal",
+            "subcategory": "sleep",
+            "place": "home",
+        },
     )
 
     assert response.status_code == 422
 
 
-def test_recommendations_endpoint_valid_age_boundaries():
+def test_recommendations_endpoint_valid_age_boundaries(client, monkeypatch):
     """Тестирование граничных значений возраста."""
-    client = TestClient(app)
-
     mock_result = RecommendationAIResponse(
         title="Тестовая рекомендация",
         steps=["Step 1"],
@@ -145,13 +179,21 @@ def test_recommendations_endpoint_valid_age_boundaries():
     mock_ai_service = MagicMock(spec=AIService)
     mock_ai_service.generate = AsyncMock(return_value=mock_result)
 
-    app.dependency_overrides[get_ai_service] = lambda: mock_ai_service
+    monkeypatch.setitem(
+        app.dependency_overrides,
+        get_ai_service,
+        lambda: mock_ai_service,
+    )
+    monkeypatch.setattr(
+        "app.service.recommendations.check_and_increment",
+        lambda *args, **kwargs: True,
+    )
 
-    try:
+    for age in range(2, 7):
         response = client.post(
             "/recommendations",
             json={
-                "age": 1,
+                "age": age,
                 "category": "other",
                 "subcategory": "unknown",
                 "place": "home",
@@ -159,20 +201,30 @@ def test_recommendations_endpoint_valid_age_boundaries():
         )
         assert response.status_code == 200
 
-        response = client.post(
-            "/recommendations",
-            json={
-                "age": 16,
-                "category": "other",
-                "subcategory": "unknown",
-                "place": "home",
-            },
-        )
-        assert response.status_code == 200
+    assert mock_ai_service.generate.await_count == 5
 
-        assert mock_ai_service.generate.await_count == 2
-    finally:
-        app.dependency_overrides.pop(get_ai_service, None)
+
+@pytest.mark.parametrize("age", range(2, 7))
+def test_recommendation_request_accepts_child_age_range(age):
+    request = RecommendationRequest(
+        age=age,
+        category="tantrum",
+        subcategory="forbidden",
+        place="home",
+    )
+
+    assert request.age == age
+
+
+@pytest.mark.parametrize("age", [1, 7])
+def test_recommendation_request_rejects_child_age_outside_range(age):
+    with pytest.raises(ValidationError):
+        RecommendationRequest(
+            age=age,
+            category="tantrum",
+            subcategory="forbidden",
+            place="home",
+        )
 
 
 def test_recommendations_endpoint_ai_error():

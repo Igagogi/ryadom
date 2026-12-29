@@ -3,6 +3,7 @@ import os
 from dotenv import load_dotenv
 
 from app.ai.base import LLMProvider
+from app.ai.cloudru_provider import CloudruProvider
 from app.ai.groq_provider import GroqProvider
 from app.ai.openai_provider import OpenAIProvider
 from app.ai.yandex_provider import YandexProvider
@@ -49,6 +50,21 @@ def create_provider() -> LLMProvider:
             )
 
         return GroqProvider(
+            api_key=api_key,
+            model=model,
+        )
+
+    if provider_name == "cloudru":
+        api_key = os.getenv("CLOUDRU_API_KEY")
+        model = os.getenv(
+            "CLOUDRU_MODEL",
+            "GigaChat/GigaChat-4-708B-A41",
+        )
+
+        if not api_key:
+            raise ValueError("CLOUDRU_API_KEY должен быть указан")
+
+        return CloudruProvider(
             api_key=api_key,
             model=model,
         )

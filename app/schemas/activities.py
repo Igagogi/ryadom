@@ -2,7 +2,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class ActivityRequest(BaseModel):
-    age: int = Field(ge=1, le=16, description="Возраст ребёнка в годах (от 1 до 16)")
+    age: int = Field(ge=2, le=6, description="Возраст ребёнка в годах (от 2 до 6)")
     time: int = Field(
         gt=0, le=120, description="Продолжительность активности в минутах (от 1 до 120)"
     )

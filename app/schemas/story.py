@@ -16,7 +16,7 @@ class StoryDuration(str, Enum):
 
 
 class StoryRequest(BaseModel):
-    age: int = Field(ge=1, le=16, description="Возраст ребёнка (от 1 до 16 лет)")
+    age: int = Field(ge=2, le=6, description="Возраст ребёнка (от 2 до 6 лет)")
     name: str | None = Field(default=None, description="Имя ребёнка (необязательно)")
     mood: StoryMood = Field(description="Настроение истории")
     character: str | None = Field(

@@ -18,7 +18,7 @@ async def generate_story(
     ai_service: AIService,
 ) -> StoryAIResponse:
 
-    if current_user is None:
+    if current_user is None:  # noqa: SIM102
         if not check_and_increment(
             ip,
             operation="stories",

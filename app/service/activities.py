@@ -17,7 +17,7 @@ async def generate_activity(
     ai_service: AIService,
 ) -> ActivityAIResponse:
 
-    if current_user is None:
+    if current_user is None:  # noqa: SIM102
         if not check_and_increment(
             ip,
             operation="activities",
