@@ -7,7 +7,6 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-      HTTPS_PROXY: socks5://xray:10808
       GROQ_API_KEY: ${GROQ_API_KEY}
       GROQ_MODEL: ${GROQ_MODEL:-qwen/qwen3.8-27b}
       CLOUDRU_API_KEY: ${CLOUDRU_API_KEY}
@@ -24,7 +23,6 @@ services:
     restart: unless-stopped
     networks:
       - default
-      - llm-proxy
 
   db:
     image: postgres:17
@@ -48,6 +46,3 @@ volumes:
 
 networks:
   default: {}
-  llm-proxy:
-    external: true
-    name: ai-business-desk-prod_llm-proxy-network
