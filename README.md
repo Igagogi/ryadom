@@ -9,8 +9,8 @@
 ## Скриншот
 
 <p align="center">
-  <img src="docs/images/dashboard.png" width="48%" alt="Главная страница Ryadom">
-  <img src="docs/images/recommendations.png" width="48%" alt="Рекомендации Ryadom">
+  <img src="docs/images/dashboard.png" width="48%" align="top" alt="Главная страница Ryadom">
+  <img src="docs/images/recommendations.png" width="48%" align="top" alt="Рекомендации Ryadom">
 </p>
 
 ## Возможности
